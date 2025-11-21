@@ -1,0 +1,1074 @@
+================================================================================
+REPOSITORY SCRAPING SUMMARY
+================================================================================
+Repository: https://github.com/suriyahgit/era5_downscaler
+Branch: unet
+Total files processed: 24
+Total files skipped: 10
+Total size: 24.24 KB
+
+Skipped files (10):
+  - .gitignore
+  - .prettierrc.toml
+  - AUTHORS.md
+  - CHANGELOG
+  - CODEOWNERS
+  - CONTRIBUTING.md
+  - COPYRIGHT
+  - LICENSE
+  - pyproject.toml
+  - src/emo_downscale.egg-info/PKG-INFO
+
+Processed files:
+  - README.md (1441 bytes)
+  - configs/.ipynb_checkpoints/config-checkpoint.yaml (149 bytes)
+  - configs/.ipynb_checkpoints/emo1_unet-checkpoint.yaml (1664 bytes)
+  - configs/config.yaml (149 bytes)
+  - configs/emo1_unet.yaml (1664 bytes)
+  - scripts/.ipynb_checkpoints/train_model-checkpoint.py (76 bytes)
+  - scripts/train_model.py (76 bytes)
+  - src/emo_downscale.egg-info/SOURCES.txt (495 bytes)
+  - src/emo_downscale.egg-info/dependency_links.txt (1 bytes)
+  - src/emo_downscale.egg-info/entry_points.txt (65 bytes)
+  - src/emo_downscale.egg-info/requires.txt (235 bytes)
+  - src/emo_downscale.egg-info/top_level.txt (14 bytes)
+  - src/emo_downscale/.ipynb_checkpoints/config-checkpoint.py (167 bytes)
+  - src/emo_downscale/.ipynb_checkpoints/train-checkpoint.py (2481 bytes)
+  - src/emo_downscale/config.py (167 bytes)
+  - src/emo_downscale/data/.ipynb_checkpoints/datamodule-checkpoint.py (2712 bytes)
+  - src/emo_downscale/data/.ipynb_checkpoints/datasets-checkpoint.py (1474 bytes)
+  - src/emo_downscale/data/.ipynb_checkpoints/openeo_loader-checkpoint.py (2108 bytes)
+  - src/emo_downscale/data/datamodule.py (2712 bytes)
+  - src/emo_downscale/data/datasets.py (1474 bytes)
+  - src/emo_downscale/data/openeo_loader.py (2108 bytes)
+  - src/emo_downscale/models/.ipynb_checkpoints/registry-checkpoint.py (452 bytes)
+  - src/emo_downscale/models/registry.py (452 bytes)
+  - src/emo_downscale/train.py (2481 bytes)
+================================================================================
+
+
+================================================================================
+FILE: README.md
+================================================================================
+
+# Template for interTwin repositories
+
+This repository is to be used as a repository template for creating a new interTwin
+repository, and is aiming at being a clean basis promoting currently accepted
+good practices.
+
+It includes:
+
+- License information
+- Copyright and author information
+- Code of conduct and contribution guidelines
+- Templates for PR and issues
+- Code owners file for automatic assignment of PR reviewers
+- [GitHub actions](https://github.com/features/actions) workflows for linting
+  and checking links
+
+Content is based on:
+
+- [Contributor Covenant](http://contributor-covenant.org)
+- [Semantic Versioning](https://semver.org/)
+- [Chef Cookbook Contributing Guide](https://github.com/chef-cookbooks/community_cookbook_documentation/blob/master/CONTRIBUTING.MD)
+
+## GitHub repository management rules
+
+All changes should go through Pull Requests.
+
+### Merge management
+
+- Only squash should be enforced in the repository settings.
+- Update commit message for the squashed commits as needed.
+
+### Protection on main branch
+
+To be configured on the repository settings.
+
+- Require pull request reviews before merging
+  - Dismiss stale pull request approvals when new commits are pushed
+  - Require review from Code Owners
+- Require status checks to pass before merging
+  - GitHub actions if available
+  - Other checks as available and relevant
+  - Require branches to be up to date before merging
+- Include administrators
+
+
+================================================================================
+FILE: configs/emo1_unet.yaml
+================================================================================
+
+run_name: "unet_emo1_alps"
+seed: 42
+
+data:
+  spatial:
+    west: 11.0
+    east: 11.5
+    south: 46.0
+    north: 46.5
+
+  temporal:
+    start: "2000-01-01"
+    end: "2019-12-31"
+
+  bands:
+    era5: ["t2m", "ssrd", "tp"]
+    pressure: ["t_850"]
+    dem: ["dem"]
+    emo1: ["ta24"]
+
+  stac_urls:
+    ERA5_T2M_SSRD_TP: "https://stac.intertwin.fedcloud.eu/collections/ERA5_T2M_SSRD_TP"
+    ERA5_PRESSURE: "https://stac.intertwin.fedcloud.eu/collections/ERA5_PRESSURE"
+    EMO1_DEM: "https://stac.intertwin.fedcloud.eu/collections/EMO1_DEM"
+    EMO1_TA24_PR_RG_PET_DAILY: "https://stac.intertwin.fedcloud.eu/collections/EMO1_TA24_PR_RG_PET_DAILY"
+
+  patch:
+    size_y: 128
+    size_x: 128
+    stride_y: 64
+    stride_x: 64
+
+  split:
+    train_years: [2000, 2013]  # inclusive
+    val_years:   [2014, 2016]
+    test_years:  [2017, 2019]
+
+model:
+  name: "unet"
+  params:
+    in_channels: 6          # adapt to your actual features
+    out_channels: 1         # EMO1 ta24
+    base_channels: 64
+    num_down_blocks: 4
+    convs_per_block: 2
+    norm: "group"
+    norm_groups: 8
+    activation: "relu"
+    dropout: 0.1
+    upsample_mode: "bilinear"
+    residual_output: true
+
+trainer:
+  max_epochs: 80
+  accelerator: "gpu"
+  devices: 1
+  precision: "16-mixed"
+  gradient_clip_val: 1.0
+  batch_size: 8
+  num_workers: 4
+
+  optimizer:
+    name: "adamw"
+    lr: 3e-4
+    weight_decay: 1e-5
+
+  scheduler:
+    name: "cosine"
+    warmup_epochs: 5
+
+  early_stopping:
+    monitor: "val_rmse"
+    patience: 10
+    mode: "min"
+
+  checkpoint:
+    monitor: "val_rmse"
+    mode: "min"
+
+mlflow:
+  tracking_uri: "file:./mlruns"
+  experiment_name: "emo1_alps_downscaling"
+  run_name_suffix: ""
+
+
+================================================================================
+FILE: configs/config.yaml
+================================================================================
+
+# top-level Hydra config
+defaults:
+  - data: alps_emo1
+  - model: unet
+  - trainer: default
+  - mlflow: default
+
+run_name: "unet_emo1_alps"
+seed: 42
+
+
+================================================================================
+FILE: configs/.ipynb_checkpoints/config-checkpoint.yaml
+================================================================================
+
+# top-level Hydra config
+defaults:
+  - data: alps_emo1
+  - model: unet
+  - trainer: default
+  - mlflow: default
+
+run_name: "unet_emo1_alps"
+seed: 42
+
+
+================================================================================
+FILE: configs/.ipynb_checkpoints/emo1_unet-checkpoint.yaml
+================================================================================
+
+run_name: "unet_emo1_alps"
+seed: 42
+
+data:
+  spatial:
+    west: 11.0
+    east: 11.5
+    south: 46.0
+    north: 46.5
+
+  temporal:
+    start: "2000-01-01"
+    end: "2019-12-31"
+
+  bands:
+    era5: ["t2m", "ssrd", "tp"]
+    pressure: ["t_850"]
+    dem: ["dem"]
+    emo1: ["ta24"]
+
+  stac_urls:
+    ERA5_T2M_SSRD_TP: "https://stac.intertwin.fedcloud.eu/collections/ERA5_T2M_SSRD_TP"
+    ERA5_PRESSURE: "https://stac.intertwin.fedcloud.eu/collections/ERA5_PRESSURE"
+    EMO1_DEM: "https://stac.intertwin.fedcloud.eu/collections/EMO1_DEM"
+    EMO1_TA24_PR_RG_PET_DAILY: "https://stac.intertwin.fedcloud.eu/collections/EMO1_TA24_PR_RG_PET_DAILY"
+
+  patch:
+    size_y: 128
+    size_x: 128
+    stride_y: 64
+    stride_x: 64
+
+  split:
+    train_years: [2000, 2013]  # inclusive
+    val_years:   [2014, 2016]
+    test_years:  [2017, 2019]
+
+model:
+  name: "unet"
+  params:
+    in_channels: 6          # adapt to your actual features
+    out_channels: 1         # EMO1 ta24
+    base_channels: 64
+    num_down_blocks: 4
+    convs_per_block: 2
+    norm: "group"
+    norm_groups: 8
+    activation: "relu"
+    dropout: 0.1
+    upsample_mode: "bilinear"
+    residual_output: true
+
+trainer:
+  max_epochs: 80
+  accelerator: "gpu"
+  devices: 1
+  precision: "16-mixed"
+  gradient_clip_val: 1.0
+  batch_size: 8
+  num_workers: 4
+
+  optimizer:
+    name: "adamw"
+    lr: 3e-4
+    weight_decay: 1e-5
+
+  scheduler:
+    name: "cosine"
+    warmup_epochs: 5
+
+  early_stopping:
+    monitor: "val_rmse"
+    patience: 10
+    mode: "min"
+
+  checkpoint:
+    monitor: "val_rmse"
+    mode: "min"
+
+mlflow:
+  tracking_uri: "file:./mlruns"
+  experiment_name: "emo1_alps_downscaling"
+  run_name_suffix: ""
+
+
+================================================================================
+FILE: src/emo_downscale.egg-info/entry_points.txt
+================================================================================
+
+[console_scripts]
+emo-downscale-train = emo_downscale.train:main
+
+
+================================================================================
+FILE: src/emo_downscale.egg-info/dependency_links.txt
+================================================================================
+
+
+
+
+================================================================================
+FILE: src/emo_downscale.egg-info/requires.txt
+================================================================================
+
+openeo-processes-dask[implementations]
+torch<3.0.0,>=2.2.0
+lightning<3.0.0,>=2.4.0
+mlflow<3.0.0,>=2.14.0
+pyyaml>=6.0.0
+python-dotenv>=1.0.0
+gdal<3.12,>=3.11
+
+[dev]
+pytest>=8.0.0
+pytest-cov>=5.0.0
+ruff>=0.6.0
+black>=24.0.0
+mypy>=1.10.0
+
+
+================================================================================
+FILE: src/emo_downscale.egg-info/top_level.txt
+================================================================================
+
+emo_downscale
+
+
+================================================================================
+FILE: src/emo_downscale.egg-info/SOURCES.txt
+================================================================================
+
+AUTHORS.md
+LICENSE
+README.md
+pyproject.toml
+src/emo_downscale/config.py
+src/emo_downscale/train.py
+src/emo_downscale.egg-info/PKG-INFO
+src/emo_downscale.egg-info/SOURCES.txt
+src/emo_downscale.egg-info/dependency_links.txt
+src/emo_downscale.egg-info/entry_points.txt
+src/emo_downscale.egg-info/requires.txt
+src/emo_downscale.egg-info/top_level.txt
+src/emo_downscale/data/datamodule.py
+src/emo_downscale/data/datasets.py
+src/emo_downscale/data/openeo_loader.py
+src/emo_downscale/models/registry.py
+
+================================================================================
+FILE: src/emo_downscale/config.py
+================================================================================
+
+from typing import Any, Dict
+import yaml
+
+
+def load_config(path: str) -> Dict[str, Any]:
+    with open(path, "r") as f:
+        cfg = yaml.safe_load(f)
+    return cfg
+
+
+================================================================================
+FILE: src/emo_downscale/train.py
+================================================================================
+
+import argparse
+from typing import Any, Dict
+
+import lightning.pytorch as pl
+from lightning.pytorch.loggers import MLFlowLogger
+from lightning.pytorch.callbacks import ModelCheckpoint, EarlyStopping
+import torch
+
+from emo_downscale.config import load_config
+from emo_downscale.data.datamodule import DownscaleDataModule
+from emo_downscale.models.registry import create_model
+from emo_downscale.models.module import DownscaleLightningModule
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="ERA5 → EMO1 downscaling trainer")
+    parser.add_argument(
+        "--config",
+        type=str,
+        required=True,
+        help="Path to YAML config file (e.g. configs/emo1_unet.yaml)",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    cfg: Dict[str, Any] = load_config(args.config)
+
+    pl.seed_everything(cfg.get("seed", 42), workers=True)
+
+    # ---- MLflow logger ----
+    mlflow_cfg = cfg["mlflow"]
+    logger = MLFlowLogger(
+        experiment_name=mlflow_cfg["experiment_name"],
+        tracking_uri=mlflow_cfg["tracking_uri"],
+        run_name=cfg["run_name"] + mlflow_cfg.get("run_name_suffix", ""),
+    )
+
+    # ---- DataModule ----
+    datamodule = DownscaleDataModule(cfg)
+
+    # ---- Model ----
+    model_cfg = cfg["model"]
+    backbone = create_model(model_cfg["name"], **model_cfg["params"])
+
+    lit_model = DownscaleLightningModule(
+        model=backbone,
+        optimizer_cfg=cfg["trainer"]["optimizer"],
+        scheduler_cfg=cfg["trainer"]["scheduler"],
+    )
+
+    # ---- Callbacks ----
+    trainer_cfg = cfg["trainer"]
+    ckpt_cb = ModelCheckpoint(
+        monitor=trainer_cfg["checkpoint"]["monitor"],
+        mode=trainer_cfg["checkpoint"]["mode"],
+        save_top_k=1,
+        filename="{epoch:02d}-{val_rmse:.4f}",
+    )
+
+    es_cb = EarlyStopping(
+        monitor=trainer_cfg["early_stopping"]["monitor"],
+        patience=trainer_cfg["early_stopping"]["patience"],
+        mode=trainer_cfg["early_stopping"]["mode"],
+    )
+
+    trainer = pl.Trainer(
+        max_epochs=trainer_cfg["max_epochs"],
+        accelerator=trainer_cfg["accelerator"],
+        devices=trainer_cfg["devices"],
+        precision=trainer_cfg["precision"],
+        logger=logger,
+        callbacks=[ckpt_cb, es_cb],
+        gradient_clip_val=trainer_cfg["gradient_clip_val"],
+        log_every_n_steps=50,
+    )
+
+    trainer.fit(lit_model, datamodule=datamodule)
+
+
+if __name__ == "__main__":
+    main()
+
+
+================================================================================
+FILE: src/emo_downscale/models/registry.py
+================================================================================
+
+from typing import Dict, Type, Any
+
+from .unet import UNet
+# from .resunet import ResUNet
+# from .hybrid_transformer import HybridTransformer
+
+
+MODEL_REGISTRY: Dict[str, Type] = {
+    "unet": UNet,
+    # "resunet": ResUNet,
+    # "hybrid_transformer": HybridTransformer,
+}
+
+
+def create_model(name: str, **kwargs: Any):
+    if name not in MODEL_REGISTRY:
+        raise ValueError(f"Unknown model name: {name}")
+    return MODEL_REGISTRY[name](**kwargs)
+
+
+================================================================================
+FILE: src/emo_downscale/models/.ipynb_checkpoints/registry-checkpoint.py
+================================================================================
+
+from typing import Dict, Type, Any
+
+from .unet import UNet
+# from .resunet import ResUNet
+# from .hybrid_transformer import HybridTransformer
+
+
+MODEL_REGISTRY: Dict[str, Type] = {
+    "unet": UNet,
+    # "resunet": ResUNet,
+    # "hybrid_transformer": HybridTransformer,
+}
+
+
+def create_model(name: str, **kwargs: Any):
+    if name not in MODEL_REGISTRY:
+        raise ValueError(f"Unknown model name: {name}")
+    return MODEL_REGISTRY[name](**kwargs)
+
+
+================================================================================
+FILE: src/emo_downscale/.ipynb_checkpoints/config-checkpoint.py
+================================================================================
+
+from typing import Any, Dict
+import yaml
+
+
+def load_config(path: str) -> Dict[str, Any]:
+    with open(path, "r") as f:
+        cfg = yaml.safe_load(f)
+    return cfg
+
+
+================================================================================
+FILE: src/emo_downscale/.ipynb_checkpoints/train-checkpoint.py
+================================================================================
+
+import argparse
+from typing import Any, Dict
+
+import lightning.pytorch as pl
+from lightning.pytorch.loggers import MLFlowLogger
+from lightning.pytorch.callbacks import ModelCheckpoint, EarlyStopping
+import torch
+
+from emo_downscale.config import load_config
+from emo_downscale.data.datamodule import DownscaleDataModule
+from emo_downscale.models.registry import create_model
+from emo_downscale.models.module import DownscaleLightningModule
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="ERA5 → EMO1 downscaling trainer")
+    parser.add_argument(
+        "--config",
+        type=str,
+        required=True,
+        help="Path to YAML config file (e.g. configs/emo1_unet.yaml)",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    cfg: Dict[str, Any] = load_config(args.config)
+
+    pl.seed_everything(cfg.get("seed", 42), workers=True)
+
+    # ---- MLflow logger ----
+    mlflow_cfg = cfg["mlflow"]
+    logger = MLFlowLogger(
+        experiment_name=mlflow_cfg["experiment_name"],
+        tracking_uri=mlflow_cfg["tracking_uri"],
+        run_name=cfg["run_name"] + mlflow_cfg.get("run_name_suffix", ""),
+    )
+
+    # ---- DataModule ----
+    datamodule = DownscaleDataModule(cfg)
+
+    # ---- Model ----
+    model_cfg = cfg["model"]
+    backbone = create_model(model_cfg["name"], **model_cfg["params"])
+
+    lit_model = DownscaleLightningModule(
+        model=backbone,
+        optimizer_cfg=cfg["trainer"]["optimizer"],
+        scheduler_cfg=cfg["trainer"]["scheduler"],
+    )
+
+    # ---- Callbacks ----
+    trainer_cfg = cfg["trainer"]
+    ckpt_cb = ModelCheckpoint(
+        monitor=trainer_cfg["checkpoint"]["monitor"],
+        mode=trainer_cfg["checkpoint"]["mode"],
+        save_top_k=1,
+        filename="{epoch:02d}-{val_rmse:.4f}",
+    )
+
+    es_cb = EarlyStopping(
+        monitor=trainer_cfg["early_stopping"]["monitor"],
+        patience=trainer_cfg["early_stopping"]["patience"],
+        mode=trainer_cfg["early_stopping"]["mode"],
+    )
+
+    trainer = pl.Trainer(
+        max_epochs=trainer_cfg["max_epochs"],
+        accelerator=trainer_cfg["accelerator"],
+        devices=trainer_cfg["devices"],
+        precision=trainer_cfg["precision"],
+        logger=logger,
+        callbacks=[ckpt_cb, es_cb],
+        gradient_clip_val=trainer_cfg["gradient_clip_val"],
+        log_every_n_steps=50,
+    )
+
+    trainer.fit(lit_model, datamodule=datamodule)
+
+
+if __name__ == "__main__":
+    main()
+
+
+================================================================================
+FILE: src/emo_downscale/data/datasets.py
+================================================================================
+
+from typing import Tuple
+import numpy as np
+import torch
+from torch.utils.data import Dataset
+
+
+def extract_patches(
+    arr: np.ndarray,
+    patch_size_y: int,
+    patch_size_x: int,
+    stride_y: int,
+    stride_x: int,
+) -> np.ndarray:
+    """
+    arr: (T, C, Y, X)
+    returns: (N_patches, C, patch_y, patch_x)
+    """
+    T, C, Y, X = arr.shape
+    patches = []
+    for t in range(T):
+        for y in range(0, Y - patch_size_y + 1, stride_y):
+            for x in range(0, X - patch_size_x + 1, stride_x):
+                patch = arr[t, :, y : y + patch_size_y, x : x + patch_size_x]
+                patches.append(patch)
+    if not patches:
+        raise ValueError("No patches extracted — check patch size/stride vs domain size.")
+    return np.stack(patches, axis=0)
+
+
+class PatchDataset(Dataset):
+    def __init__(
+        self,
+        predictors: np.ndarray,  # (T, Cx, Y, X)
+        targets: np.ndarray,     # (T, Cy, Y, X)
+        patch_size: Tuple[int, int],
+        stride: Tuple[int, int],
+    ):
+        patch_y, patch_x = patch_size
+        stride_y, stride_x = stride
+
+        self.X = extract_patches(predictors, patch_y, patch_x, stride_y, stride_x)
+        self.Y = extract_patches(targets, patch_y, patch_x, stride_y, stride_x)
+
+    def __len__(self) -> int:
+        return self.X.shape[0]
+
+    def __getitem__(self, idx: int):
+        x = torch.from_numpy(self.X[idx]).float()
+        y = torch.from_numpy(self.Y[idx]).float()
+        return x, y
+
+
+================================================================================
+FILE: src/emo_downscale/data/openeo_loader.py
+================================================================================
+
+from typing import Dict, Tuple
+
+from openeo.local import LocalConnection
+from dask.distributed import LocalCluster, Client
+import xarray as xr
+
+
+def build_local_cluster(n_workers: int = 8, threads_per_worker: int = 1) -> Client:
+    cluster = LocalCluster(
+        n_workers=n_workers,
+        threads_per_worker=threads_per_worker,
+        worker_dashboard_address=False,
+        diagnostics_port=None,
+    )
+    client = Client(cluster)
+    return client
+
+
+def load_era5_emo1_cubes(data_cfg: Dict) -> Tuple[xr.Dataset, xr.Dataset]:
+    """
+    Use openeo-processes-dask to:
+      - load ERA5, pressure, EMO1, DEM via STAC
+      - resample ERA5 to EMO1 grid
+      - merge DEM to predictors
+    Returns:
+      predictors_cube (xarray.Dataset)
+      target_cube (xarray.Dataset)  # EMO1
+    """
+
+    spatial = data_cfg["spatial"]
+    temporal = [data_cfg["temporal"]["start"], data_cfg["temporal"]["end"]]
+    bands = data_cfg["bands"]
+    urls = data_cfg["stac_urls"]
+
+    conn = LocalConnection("./")  # your existing local backend
+
+    era5_single = conn.load_stac(
+        url=urls["ERA5_T2M_SSRD_TP"],
+        spatial_extent=spatial,
+        temporal_extent=temporal,
+        bands=bands["era5"],
+    )
+
+    era5_pressure = conn.load_stac(
+        url=urls["ERA5_PRESSURE"],
+        spatial_extent=spatial,
+        temporal_extent=temporal,
+        bands=bands["pressure"],
+    )
+
+    emo1 = conn.load_stac(
+        url=urls["EMO1_TA24_PR_RG_PET_DAILY"],
+        spatial_extent=spatial,
+        temporal_extent=temporal,
+        bands=bands["emo1"],
+    )
+
+    dem = conn.load_stac(
+        url=urls["EMO1_DEM"],
+        spatial_extent=spatial,
+        bands=bands["dem"],
+    )
+
+    era5_cube = era5_single.merge_cubes(era5_pressure)
+    remap = era5_cube.resample_cube_spatial(dem, method="bilinear")
+    dem_expanded = dem.resample_cube_temporal(remap)
+    predictors_cube = remap.merge_cubes(dem_expanded)
+
+    # At this point predictors_cube & emo1 should share time/y/x grid
+    predictors_cube, emo1_aligned = xr.align(predictors_cube, emo1, join="inner")
+    return predictors_cube, emo1_aligned
+
+
+================================================================================
+FILE: src/emo_downscale/data/datamodule.py
+================================================================================
+
+from typing import Any, Dict, Optional
+
+import numpy as np
+import lightning.pytorch as pl
+from torch.utils.data import DataLoader
+
+from emo_downscale.data.openeo_loader import load_era5_emo1_cubes
+from emo_downscale.data.datasets import PatchDataset
+
+
+class DownscaleDataModule(pl.LightningDataModule):
+    def __init__(self, cfg: Dict[str, Any]):
+        super().__init__()
+        self.cfg = cfg
+        tcfg = cfg["trainer"]
+        self.batch_size = tcfg["batch_size"]
+        self.num_workers = tcfg["num_workers"]
+
+        self._train_ds = None
+        self._val_ds = None
+        self._test_ds = None
+
+    def setup(self, stage: Optional[str] = None):
+        data_cfg = self.cfg["data"]
+
+        # 1. load xarray cubes via openeo-processes-dask
+        predictors_ds, target_ds = load_era5_emo1_cubes(data_cfg)
+
+        # standardize to (time, C, Y, X)
+        preds = predictors_ds.to_array().transpose("time", "variable", "y", "x").values
+        targs = target_ds.to_array().transpose("time", "variable", "y", "x").values
+
+        years = predictors_ds["time"].dt.year.values
+        split = data_cfg["split"]
+
+        train_mask = (years >= split["train_years"][0]) & (years <= split["train_years"][1])
+        val_mask = (years >= split["val_years"][0]) & (years <= split["val_years"][1])
+        test_mask = (years >= split["test_years"][0]) & (years <= split["test_years"][1])
+
+        train_preds, train_targs = preds[train_mask], targs[train_mask]
+        val_preds, val_targs = preds[val_mask], targs[val_mask]
+        test_preds, test_targs = preds[test_mask], targs[test_mask]
+
+        patch_cfg = data_cfg["patch"]
+        patch_size = (patch_cfg["size_y"], patch_cfg["size_x"])
+        stride = (patch_cfg["stride_y"], patch_cfg["stride_x"])
+
+        self._train_ds = PatchDataset(train_preds, train_targs, patch_size, stride)
+        self._val_ds   = PatchDataset(val_preds, val_targs, patch_size, stride)
+        self._test_ds  = PatchDataset(test_preds, test_targs, patch_size, stride)
+
+    def train_dataloader(self):
+        return DataLoader(
+            self._train_ds,
+            batch_size=self.batch_size,
+            shuffle=True,
+            num_workers=self.num_workers,
+            pin_memory=True,
+        )
+
+    def val_dataloader(self):
+        return DataLoader(
+            self._val_ds,
+            batch_size=self.batch_size,
+            shuffle=False,
+            num_workers=self.num_workers,
+            pin_memory=True,
+        )
+
+    def test_dataloader(self):
+        return DataLoader(
+            self._test_ds,
+            batch_size=self.batch_size,
+            shuffle=False,
+            num_workers=self.num_workers,
+            pin_memory=True,
+        )
+
+
+================================================================================
+FILE: src/emo_downscale/data/.ipynb_checkpoints/datamodule-checkpoint.py
+================================================================================
+
+from typing import Any, Dict, Optional
+
+import numpy as np
+import lightning.pytorch as pl
+from torch.utils.data import DataLoader
+
+from emo_downscale.data.openeo_loader import load_era5_emo1_cubes
+from emo_downscale.data.datasets import PatchDataset
+
+
+class DownscaleDataModule(pl.LightningDataModule):
+    def __init__(self, cfg: Dict[str, Any]):
+        super().__init__()
+        self.cfg = cfg
+        tcfg = cfg["trainer"]
+        self.batch_size = tcfg["batch_size"]
+        self.num_workers = tcfg["num_workers"]
+
+        self._train_ds = None
+        self._val_ds = None
+        self._test_ds = None
+
+    def setup(self, stage: Optional[str] = None):
+        data_cfg = self.cfg["data"]
+
+        # 1. load xarray cubes via openeo-processes-dask
+        predictors_ds, target_ds = load_era5_emo1_cubes(data_cfg)
+
+        # standardize to (time, C, Y, X)
+        preds = predictors_ds.to_array().transpose("time", "variable", "y", "x").values
+        targs = target_ds.to_array().transpose("time", "variable", "y", "x").values
+
+        years = predictors_ds["time"].dt.year.values
+        split = data_cfg["split"]
+
+        train_mask = (years >= split["train_years"][0]) & (years <= split["train_years"][1])
+        val_mask = (years >= split["val_years"][0]) & (years <= split["val_years"][1])
+        test_mask = (years >= split["test_years"][0]) & (years <= split["test_years"][1])
+
+        train_preds, train_targs = preds[train_mask], targs[train_mask]
+        val_preds, val_targs = preds[val_mask], targs[val_mask]
+        test_preds, test_targs = preds[test_mask], targs[test_mask]
+
+        patch_cfg = data_cfg["patch"]
+        patch_size = (patch_cfg["size_y"], patch_cfg["size_x"])
+        stride = (patch_cfg["stride_y"], patch_cfg["stride_x"])
+
+        self._train_ds = PatchDataset(train_preds, train_targs, patch_size, stride)
+        self._val_ds   = PatchDataset(val_preds, val_targs, patch_size, stride)
+        self._test_ds  = PatchDataset(test_preds, test_targs, patch_size, stride)
+
+    def train_dataloader(self):
+        return DataLoader(
+            self._train_ds,
+            batch_size=self.batch_size,
+            shuffle=True,
+            num_workers=self.num_workers,
+            pin_memory=True,
+        )
+
+    def val_dataloader(self):
+        return DataLoader(
+            self._val_ds,
+            batch_size=self.batch_size,
+            shuffle=False,
+            num_workers=self.num_workers,
+            pin_memory=True,
+        )
+
+    def test_dataloader(self):
+        return DataLoader(
+            self._test_ds,
+            batch_size=self.batch_size,
+            shuffle=False,
+            num_workers=self.num_workers,
+            pin_memory=True,
+        )
+
+
+================================================================================
+FILE: src/emo_downscale/data/.ipynb_checkpoints/datasets-checkpoint.py
+================================================================================
+
+from typing import Tuple
+import numpy as np
+import torch
+from torch.utils.data import Dataset
+
+
+def extract_patches(
+    arr: np.ndarray,
+    patch_size_y: int,
+    patch_size_x: int,
+    stride_y: int,
+    stride_x: int,
+) -> np.ndarray:
+    """
+    arr: (T, C, Y, X)
+    returns: (N_patches, C, patch_y, patch_x)
+    """
+    T, C, Y, X = arr.shape
+    patches = []
+    for t in range(T):
+        for y in range(0, Y - patch_size_y + 1, stride_y):
+            for x in range(0, X - patch_size_x + 1, stride_x):
+                patch = arr[t, :, y : y + patch_size_y, x : x + patch_size_x]
+                patches.append(patch)
+    if not patches:
+        raise ValueError("No patches extracted — check patch size/stride vs domain size.")
+    return np.stack(patches, axis=0)
+
+
+class PatchDataset(Dataset):
+    def __init__(
+        self,
+        predictors: np.ndarray,  # (T, Cx, Y, X)
+        targets: np.ndarray,     # (T, Cy, Y, X)
+        patch_size: Tuple[int, int],
+        stride: Tuple[int, int],
+    ):
+        patch_y, patch_x = patch_size
+        stride_y, stride_x = stride
+
+        self.X = extract_patches(predictors, patch_y, patch_x, stride_y, stride_x)
+        self.Y = extract_patches(targets, patch_y, patch_x, stride_y, stride_x)
+
+    def __len__(self) -> int:
+        return self.X.shape[0]
+
+    def __getitem__(self, idx: int):
+        x = torch.from_numpy(self.X[idx]).float()
+        y = torch.from_numpy(self.Y[idx]).float()
+        return x, y
+
+
+================================================================================
+FILE: src/emo_downscale/data/.ipynb_checkpoints/openeo_loader-checkpoint.py
+================================================================================
+
+from typing import Dict, Tuple
+
+from openeo.local import LocalConnection
+from dask.distributed import LocalCluster, Client
+import xarray as xr
+
+
+def build_local_cluster(n_workers: int = 8, threads_per_worker: int = 1) -> Client:
+    cluster = LocalCluster(
+        n_workers=n_workers,
+        threads_per_worker=threads_per_worker,
+        worker_dashboard_address=False,
+        diagnostics_port=None,
+    )
+    client = Client(cluster)
+    return client
+
+
+def load_era5_emo1_cubes(data_cfg: Dict) -> Tuple[xr.Dataset, xr.Dataset]:
+    """
+    Use openeo-processes-dask to:
+      - load ERA5, pressure, EMO1, DEM via STAC
+      - resample ERA5 to EMO1 grid
+      - merge DEM to predictors
+    Returns:
+      predictors_cube (xarray.Dataset)
+      target_cube (xarray.Dataset)  # EMO1
+    """
+
+    spatial = data_cfg["spatial"]
+    temporal = [data_cfg["temporal"]["start"], data_cfg["temporal"]["end"]]
+    bands = data_cfg["bands"]
+    urls = data_cfg["stac_urls"]
+
+    conn = LocalConnection("./")  # your existing local backend
+
+    era5_single = conn.load_stac(
+        url=urls["ERA5_T2M_SSRD_TP"],
+        spatial_extent=spatial,
+        temporal_extent=temporal,
+        bands=bands["era5"],
+    )
+
+    era5_pressure = conn.load_stac(
+        url=urls["ERA5_PRESSURE"],
+        spatial_extent=spatial,
+        temporal_extent=temporal,
+        bands=bands["pressure"],
+    )
+
+    emo1 = conn.load_stac(
+        url=urls["EMO1_TA24_PR_RG_PET_DAILY"],
+        spatial_extent=spatial,
+        temporal_extent=temporal,
+        bands=bands["emo1"],
+    )
+
+    dem = conn.load_stac(
+        url=urls["EMO1_DEM"],
+        spatial_extent=spatial,
+        bands=bands["dem"],
+    )
+
+    era5_cube = era5_single.merge_cubes(era5_pressure)
+    remap = era5_cube.resample_cube_spatial(dem, method="bilinear")
+    dem_expanded = dem.resample_cube_temporal(remap)
+    predictors_cube = remap.merge_cubes(dem_expanded)
+
+    # At this point predictors_cube & emo1 should share time/y/x grid
+    predictors_cube, emo1_aligned = xr.align(predictors_cube, emo1, join="inner")
+    return predictors_cube, emo1_aligned
+
+
+================================================================================
+FILE: scripts/train_model.py
+================================================================================
+
+from emo_downscale.train import main
+
+if __name__ == "__main__":
+    main()
+
+
+================================================================================
+FILE: scripts/.ipynb_checkpoints/train_model-checkpoint.py
+================================================================================
+
+from emo_downscale.train import main
+
+if __name__ == "__main__":
+    main()
+
