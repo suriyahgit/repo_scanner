@@ -2,6 +2,8 @@
 
 A Python tool that clones any GitHub repository (including specific branches) and scrapes all text-based files into a single organized text file with flexible exclusion options.
 
+DISCLAIMER: "Developed for personal use for automated state recovery - local backup"
+
 ## Features
 
 - **Branch Support**: Scrape specific branches from GitHub URLs
